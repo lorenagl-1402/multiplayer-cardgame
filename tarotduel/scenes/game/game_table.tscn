@@ -1,0 +1,64 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/game/game_table.gd" id="1_game"]
+
+[node name="GameTable" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_game")
+
+[node name="VBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="TitleLabel" type="Label" parent="VBox"]
+layout_mode = 2
+text = "Tarot Duel - Game Table"
+horizontal_alignment = 1
+
+[node name="TurnLabel" type="Label" parent="VBox"]
+layout_mode = 2
+text = "Turn: -"
+
+[node name="TopCardLabel" type="Label" parent="VBox"]
+layout_mode = 2
+text = "Top card: -"
+
+[node name="DrawPileLabel" type="Label" parent="VBox"]
+layout_mode = 2
+text = "Draw pile: 0 | Discard pile: 0"
+
+[node name="Actions" type="HBoxContainer" parent="VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DrawButton" type="Button" parent="VBox/Actions"]
+layout_mode = 2
+text = "Draw Card"
+
+[node name="HandTitle" type="Label" parent="VBox"]
+layout_mode = 2
+text = "Your hand:"
+
+[node name="HandContainer" type="HBoxContainer" parent="VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="StatusLabel" type="Label" parent="VBox"]
+layout_mode = 2
+text = "Status: Ready"
+autowrap_mode = 2
