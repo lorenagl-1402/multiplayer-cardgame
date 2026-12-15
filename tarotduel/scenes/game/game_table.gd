@@ -6,31 +6,52 @@ extends Control
 @onready var hand_container: HBoxContainer = $VBox/HandContainer
 @onready var draw_button: Button = $VBox/Actions/DrawButton
 @onready var status_label: Label = $VBox/StatusLabel
+@onready var reveal_overlay: ColorRect = $RevealOverlay
+@onready var major_arcana_container: HBoxContainer = $RevealOverlay/Center/Panel/MajorArcanaContainer
+@onready var continue_button: Button = $RevealOverlay/Center/Panel/ContinueButton
+
+const CARD_SIZE := Vector2(110, 170)
 
 var local_player_id: int = 1
+var _reveal_shown: bool = false
 
 
 func _ready() -> void:
+	reveal_overlay.visible = false
 	draw_button.pressed.connect(_on_draw_pressed)
+	continue_button.pressed.connect(_on_continue_pressed)
 
 	GameManager.game_state.turn_changed.connect(_on_turn_changed)
 	GameManager.game_state.game_over.connect(_on_game_over)
 
 	# For local testing: if the game hasn't started, start a local test game.
-	if GameManager.game_state.phase == GameState.Phase.WAITING_FOR_PLAYERS:
+	if GameManager.game_state.phase == GameState.Phase.WAITING_FOR_PLAYERS and not _is_networked():
 		GameManager.start_local_test_game()
 
 	_refresh_ui()
+	_show_reveal_if_needed()
+
+
+func _is_networked() -> bool:
+	return multiplayer.multiplayer_peer != null
+
+
+func _get_local_player_id() -> int:
+	if _is_networked():
+		return multiplayer.get_unique_id()
+	# Hot-seat local test: act as the current turn player.
+	return GameManager.game_state.get_current_turn_player_id()
 
 
 func _refresh_ui() -> void:
 	var state := GameManager.game_state
-	var current_id := state.get_current_turn_player_id()
-	local_player_id = current_id
+	local_player_id = _get_local_player_id()
 
+	var current_id := state.get_current_turn_player_id()
 	var current_player := state.get_player(current_id)
-	var player_name := current_player.display_name if current_player != null else "Unknown"
-	turn_label.text = "Turn: %s (ID %d)" % [player_name, current_id]
+	var current_name := current_player.display_name if current_player != null else "Unknown"
+	var is_my_turn := local_player_id == current_id
+	turn_label.text = "Turn: %s (ID %d)%s" % [current_name, current_id, " - Your turn" if is_my_turn else ""]
 
 	var top_card := state.deck.get_top_discard()
 	if top_card != null:
@@ -48,10 +69,55 @@ func _refresh_ui() -> void:
 		state.deck.discard_pile_size(),
 	]
 
-	_rebuild_hand(current_player)
+	var my_player := state.get_player(local_player_id)
+	_rebuild_hand(my_player, is_my_turn)
+	_update_opponent_info(state)
+	draw_button.disabled = not is_my_turn or state.phase == GameState.Phase.GAME_OVER
 
 
-func _rebuild_hand(player: PlayerState) -> void:
+func _show_reveal_if_needed() -> void:
+	var state := GameManager.game_state
+	if _reveal_shown:
+		return
+	if state.phase == GameState.Phase.WAITING_FOR_PLAYERS:
+		reveal_overlay.visible = false
+		return
+
+	_rebuild_major_arcana_display(state)
+	reveal_overlay.visible = true
+	_reveal_shown = true
+
+
+func _on_continue_pressed() -> void:
+	reveal_overlay.visible = false
+
+
+func _update_opponent_info(state: GameState) -> void:
+	# Show opponent hand count only (no card contents).
+	for player in state.players:
+		if player.peer_id == local_player_id:
+			continue
+		status_label.text = "Opponent: %s | Cards in hand: %d" % [player.display_name, player.get_hand_size()]
+		return
+	if status_label.text.begins_with("Opponent:"):
+		status_label.text = "Status: Ready"
+
+
+func _rebuild_major_arcana_display(state: GameState) -> void:
+	for child in major_arcana_container.get_children():
+		child.queue_free()
+
+	for major in state.deck.selected_major_arcanas:
+		var card := CardData.create_major(major, 0)
+		major_arcana_container.add_child(_create_card_visual(card, false, ""))
+
+	if major_arcana_container.get_child_count() == 0:
+		var empty_label := Label.new()
+		empty_label.text = "No Major Arcana cards selected."
+		major_arcana_container.add_child(empty_label)
+
+
+func _rebuild_hand(player: PlayerState, is_my_turn: bool) -> void:
 	for child in hand_container.get_children():
 		child.queue_free()
 
@@ -59,14 +125,93 @@ func _rebuild_hand(player: PlayerState) -> void:
 		return
 
 	for card in player.hand:
-		var button := Button.new()
-		button.text = card.get_display_name()
-		button.tooltip_text = card.id
-		button.pressed.connect(_on_card_pressed.bind(card.id))
-		hand_container.add_child(button)
+		var card_control := _create_card_visual(card, is_my_turn, card.id)
+		hand_container.add_child(card_control)
+
+
+func _resolve_card_texture_path(card: CardData) -> String:
+	var direct_path := card.get_texture_path()
+	if direct_path != "" and (ResourceLoader.exists(direct_path) or FileAccess.file_exists(direct_path)):
+		return direct_path
+
+	# Fallback: try to find a file by prefix in the expected folder.
+	if card.is_major_arcana():
+		var dir_path := "res://assets/cards/major_arcana"
+		var prefix := "%d_" % card.get_major_arcana_number()
+		return _find_texture_by_prefix(dir_path, prefix)
+
+	var dir_path := "res://assets/cards/number"
+	var prefix := "%d_%s" % [card.value, CardData.Suit.keys()[card.suit]]
+	return _find_texture_by_prefix(dir_path, prefix)
+
+
+func _find_texture_by_prefix(dir_path: String, prefix: String) -> String:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return ""
+	dir.list_dir_begin()
+	var file_name := dir.get_next()
+	while file_name != "":
+		if not dir.current_is_dir() and file_name.begins_with(prefix) and file_name.to_lower().ends_with(".png"):
+			dir.list_dir_end()
+			return dir_path + "/" + file_name
+		file_name = dir.get_next()
+	dir.list_dir_end()
+	return ""
+
+
+func _create_card_visual(card: CardData, clickable: bool, card_id: String) -> Control:
+	var wrapper := PanelContainer.new()
+	wrapper.custom_minimum_size = CARD_SIZE
+
+	var button := TextureButton.new()
+	button.custom_minimum_size = CARD_SIZE
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	button.ignore_texture_size = true
+	button.tooltip_text = card.get_display_name()
+	button.disabled = not clickable and card_id != ""
+
+	var texture_path := _resolve_card_texture_path(card)
+	if texture_path != "":
+		if ResourceLoader.exists(texture_path):
+			button.texture_normal = load(texture_path)
+		elif FileAccess.file_exists(texture_path):
+			var image := Image.load_from_file(ProjectSettings.globalize_path(texture_path))
+			if image != null and not image.is_empty():
+				button.texture_normal = ImageTexture.create_from_image(image)
+
+	var label := Label.new()
+	label.text = card.get_display_name()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", 11)
+	if button.texture_normal != null:
+		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+		label.add_theme_constant_override("outline_size", 3)
+	button.add_child(label)
+
+	if clickable and card_id != "":
+		button.pressed.connect(_on_card_pressed.bind(card_id))
+
+	wrapper.add_child(button)
+	return wrapper
 
 
 func _on_card_pressed(card_id: String) -> void:
+	if _is_networked():
+		if multiplayer.is_server():
+			GameManager.request_play_card(card_id)
+		else:
+			GameManager.request_play_card.rpc_id(1, card_id)
+		return
+
 	var result := GameManager.game_state.play_card(local_player_id, card_id)
 	if not result.get("ok", false):
 		status_label.text = "Play failed: %s" % result.get("error", "Unknown error")
@@ -80,6 +225,13 @@ func _on_card_pressed(card_id: String) -> void:
 
 
 func _on_draw_pressed() -> void:
+	if _is_networked():
+		if multiplayer.is_server():
+			GameManager.request_draw_card()
+		else:
+			GameManager.request_draw_card.rpc_id(1)
+		return
+
 	var result := GameManager.game_state.draw_card_for_player(local_player_id)
 	if not result.get("ok", false):
 		status_label.text = "Draw failed: %s" % result.get("error", "Unknown error")
@@ -90,11 +242,19 @@ func _on_draw_pressed() -> void:
 
 func _on_turn_changed(_player_id: int) -> void:
 	_refresh_ui()
+	_show_reveal_if_needed()
 
 
 func _on_game_over(winner_id: int) -> void:
-	status_label.text = "Game over! Winner: Player %d" % winner_id
+	var my_id := _get_local_player_id()
+	if winner_id == my_id:
+		status_label.text = "Game over! You won."
+	else:
+		status_label.text = "Game over! You lost. Winner: Player %d" % winner_id
 	draw_button.disabled = true
 	for child in hand_container.get_children():
-		if child is Button:
-			child.disabled = true
+		var button := child.find_child("", true, false)
+		# Disable any buttons inside.
+		for inner in child.get_children():
+			if inner is TextureButton:
+				(inner as TextureButton).disabled = true

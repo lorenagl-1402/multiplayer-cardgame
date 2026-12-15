@@ -17,12 +17,12 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 24.0
-offset_top = 24.0
+offset_top = 16.0
 offset_right = -24.0
-offset_bottom = -24.0
+offset_bottom = -16.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="TitleLabel" type="Label" parent="VBox"]
 layout_mode = 2
@@ -49,16 +49,55 @@ theme_override_constants/separation = 8
 layout_mode = 2
 text = "Draw Card"
 
+[node name="StatusLabel" type="Label" parent="VBox"]
+layout_mode = 2
+text = "Status: Ready"
+autowrap_mode = 2
+
+[node name="Spacer" type="Control" parent="VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
 [node name="HandTitle" type="Label" parent="VBox"]
 layout_mode = 2
 text = "Your hand:"
 
 [node name="HandContainer" type="HBoxContainer" parent="VBox"]
 layout_mode = 2
-size_flags_vertical = 3
+alignment = 1
 theme_override_constants/separation = 8
 
-[node name="StatusLabel" type="Label" parent="VBox"]
+[node name="RevealOverlay" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.85)
+
+[node name="Center" type="CenterContainer" parent="RevealOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="VBoxContainer" parent="RevealOverlay/Center"]
 layout_mode = 2
-text = "Status: Ready"
-autowrap_mode = 2
+theme_override_constants/separation = 16
+
+[node name="RevealTitle" type="Label" parent="RevealOverlay/Center/Panel"]
+layout_mode = 2
+text = "Major Arcanas in this game"
+horizontal_alignment = 1
+
+[node name="MajorArcanaContainer" type="HBoxContainer" parent="RevealOverlay/Center/Panel"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="ContinueButton" type="Button" parent="RevealOverlay/Center/Panel"]
+layout_mode = 2
+text = "Start Game"

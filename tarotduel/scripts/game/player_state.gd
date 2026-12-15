@@ -64,3 +64,31 @@ func consume_turn_restrictions_after_turn_end() -> void:
 	# Called when the player's turn ends; decrement active turn-based restrictions.
 	if major_arcana_block_turns > 0:
 		major_arcana_block_turns -= 1
+
+
+func to_dict(include_hand: bool = true) -> Dictionary:
+	var hand_data: Array = []
+	if include_hand:
+		for card in hand:
+			hand_data.append(card.to_dict())
+	return {
+		"peer_id": peer_id,
+		"display_name": display_name,
+		"is_connected": is_connected,
+		"skip_turns": skip_turns,
+		"major_arcana_block_turns": major_arcana_block_turns,
+		"hand_count": hand.size(),
+		"hand": hand_data,
+	}
+
+
+static func from_dict(data: Dictionary) -> PlayerState:
+	var player := PlayerState.new(int(data.get("peer_id", 0)), str(data.get("display_name", "")))
+	player.is_connected = bool(data.get("is_connected", true))
+	player.skip_turns = int(data.get("skip_turns", 0))
+	player.major_arcana_block_turns = int(data.get("major_arcana_block_turns", 0))
+	var hand_data: Array = data.get("hand", [])
+	for card_data in hand_data:
+		if card_data is Dictionary:
+			player.hand.append(CardData.from_dict(card_data))
+	return player

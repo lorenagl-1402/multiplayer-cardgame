@@ -48,6 +48,19 @@ const MAJOR_ARCANA_NAMES: Dictionary = {
 	MajorArcana.NONE: "None",
 }
 
+# File name tokens used by card art assets (can be adjusted to match assets).
+const MAJOR_ARCANA_ASSET_NAMES: Dictionary = {
+	MajorArcana.THE_FOOL: "THEFOOL",
+	MajorArcana.THE_MAGICIAN: "THEMAGICIAN",
+	MajorArcana.THE_EMPRESS: "THEEMPRESS",
+	MajorArcana.THE_LOVERS: "THELOVERS",
+	MajorArcana.THE_HANGED_MAN: "THEHANGEDMAN",
+	MajorArcana.DEATH: "DEATH",
+	MajorArcana.TEMPERANCE: "TEMPERANCE",
+	MajorArcana.THE_DEVIL: "THEDEVIL",
+	MajorArcana.JUDGEMENT: "JUDGEMENT",
+}
+
 # Traditional tarot number (for display/reference).
 const MAJOR_ARCANA_NUMBERS: Dictionary = {
 	MajorArcana.THE_FOOL: 0,
@@ -136,6 +149,36 @@ func has_wild_match_number() -> bool:
 func get_match_suit() -> Suit:
 	# Major arcanas have no suit by default (Magician can set one via game state override).
 	return suit
+
+
+func get_texture_path() -> String:
+	if is_major_arcana():
+		var number := get_major_arcana_number()
+		var token: String = MAJOR_ARCANA_ASSET_NAMES.get(major_arcana, "")
+		if token == "":
+			return ""
+		return "res://assets/cards/major_arcana/%d_%s.png" % [number, token]
+	return "res://assets/cards/number/%d_%s.png" % [value, Suit.keys()[suit]]
+
+
+func to_dict() -> Dictionary:
+	return {
+		"id": id,
+		"card_type": card_type,
+		"suit": suit,
+		"value": value,
+		"major_arcana": major_arcana,
+	}
+
+
+static func from_dict(data: Dictionary) -> CardData:
+	var card := CardData.new()
+	card.id = str(data.get("id", ""))
+	card.card_type = int(data.get("card_type", CardType.NUMBER)) as CardType
+	card.suit = int(data.get("suit", Suit.NONE)) as Suit
+	card.value = int(data.get("value", 0))
+	card.major_arcana = int(data.get("major_arcana", MajorArcana.NONE)) as MajorArcana
+	return card
 
 
 func can_play_on(top_card: CardData, active_match_number: int = -2, active_match_suit: Suit = Suit.NONE) -> bool:

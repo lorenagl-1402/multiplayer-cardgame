@@ -2,6 +2,7 @@ extends Control
 
 @onready var host_button: Button = $Menu/HostButton
 @onready var join_button: Button = $Menu/JoinButton
+@onready var local_test_button: Button = $Menu/LocalTestButton
 @onready var address_input: LineEdit = $Menu/AddressInput
 @onready var status_label: Label = $Menu/StatusLabel
 
@@ -9,6 +10,7 @@ extends Control
 func _ready() -> void:
 	host_button.pressed.connect(_on_host_pressed)
 	join_button.pressed.connect(_on_join_pressed)
+	local_test_button.pressed.connect(_on_local_test_pressed)
 
 	GameManager.network.peer_connected.connect(_on_peer_connected)
 	GameManager.network.peer_disconnected.connect(_on_peer_disconnected)
@@ -38,15 +40,19 @@ func _on_join_pressed() -> void:
 	_set_status("Connecting to %s..." % address)
 
 
+func _on_local_test_pressed() -> void:
+	# Local hot-seat test (no networking). Useful for testing core gameplay.
+	GameManager.start_local_test_game()
+	get_tree().change_scene_to_file("res://scenes/game/game_table.tscn")
+
+
 func _on_peer_connected(peer_id: int) -> void:
 	_set_status("Peer connected: %d" % peer_id)
 	if multiplayer.is_server():
-		# Register the connected client and start the game.
-		GameManager.game_state.add_player(peer_id, "Guest")
-		# TODO: Sync game start over RPC and load the game scene.
-		# For now we just start locally on the host for development.
-		GameManager.game_state.start_game()
-		get_tree().change_scene_to_file("res://scenes/game/game_table.tscn")
+		# Register the connected client and start the networked game.
+		GameManager.game_state.add_player(peer_id, "Player 2")
+		_set_status("Player connected. Starting game...")
+		GameManager.start_networked_game()
 
 
 func _on_peer_disconnected(peer_id: int) -> void:

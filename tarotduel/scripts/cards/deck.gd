@@ -25,10 +25,12 @@ const COPIES_PER_MAJOR_ARCANA: int = 2
 
 var draw_pile: Array[CardData] = []
 var discard_pile: Array[CardData] = []
+var selected_major_arcanas: Array[CardData.MajorArcana] = []
 
 
 func build_starting_deck(rng: RandomNumberGenerator = null) -> Array[CardData]:
 	var cards: Array[CardData] = []
+	selected_major_arcanas.clear()
 	cards.append_array(_build_number_cards())
 	cards.append_array(_build_major_arcana_cards(rng))
 	return cards
@@ -47,7 +49,7 @@ func shuffle_draw_pile(rng: RandomNumberGenerator = null) -> void:
 	# Fisher-Yates shuffle with provided RNG for deterministic multiplayer.
 	for i in range(draw_pile.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
-		var tmp := draw_pile[i]
+		var tmp: CardData = draw_pile[i]
 		draw_pile[i] = draw_pile[j]
 		draw_pile[j] = tmp
 
@@ -115,24 +117,26 @@ func _build_number_cards() -> Array[CardData]:
 
 func _build_major_arcana_cards(rng: RandomNumberGenerator = null) -> Array[CardData]:
 	var cards: Array[CardData] = []
-	var pool := MAJOR_ARCANA_POOL.duplicate()
+	var pool: Array[CardData.MajorArcana] = []
+	pool.assign(MAJOR_ARCANA_POOL)
 	_shuffle_major_pool(pool, rng)
 
 	var selected_count := mini(MAJOR_ARCANA_TYPES_PER_GAME, pool.size())
 	for i in range(selected_count):
 		var major_type: CardData.MajorArcana = pool[i]
+		selected_major_arcanas.append(major_type)
 		for copy_index in range(COPIES_PER_MAJOR_ARCANA):
 			cards.append(CardData.create_major(major_type, copy_index))
 	return cards
 
 
-func _shuffle_major_pool(pool: Array, rng: RandomNumberGenerator = null) -> void:
+func _shuffle_major_pool(pool: Array[CardData.MajorArcana], rng: RandomNumberGenerator = null) -> void:
 	if rng == null:
 		pool.shuffle()
 		return
 	for i in range(pool.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
-		var tmp = pool[i]
+		var tmp: CardData.MajorArcana = pool[i]
 		pool[i] = pool[j]
 		pool[j] = tmp
 
@@ -140,7 +144,40 @@ func _shuffle_major_pool(pool: Array, rng: RandomNumberGenerator = null) -> void
 func _reshuffle_discard_into_draw_pile(rng: RandomNumberGenerator = null) -> void:
 	if discard_pile.size() <= 1:
 		return
-	var top_card := discard_pile.pop_back()
+	var top_card: CardData = discard_pile.pop_back()
 	draw_pile = discard_pile
 	discard_pile = [top_card]
 	shuffle_draw_pile(rng)
+
+
+func to_dict() -> Dictionary:
+	var draw_data: Array = []
+	for card in draw_pile:
+		draw_data.append(card.to_dict())
+	var discard_data: Array = []
+	for card in discard_pile:
+		discard_data.append(card.to_dict())
+	var selected_data: Array = []
+	for major in selected_major_arcanas:
+		selected_data.append(int(major))
+	return {
+		"draw_pile": draw_data,
+		"discard_pile": discard_data,
+		"selected_major_arcanas": selected_data,
+	}
+
+
+static func from_dict(data: Dictionary) -> Deck:
+	var new_deck := Deck.new()
+	var draw_data: Array = data.get("draw_pile", [])
+	for card_data in draw_data:
+		if card_data is Dictionary:
+			new_deck.draw_pile.append(CardData.from_dict(card_data))
+	var discard_data: Array = data.get("discard_pile", [])
+	for card_data in discard_data:
+		if card_data is Dictionary:
+			new_deck.discard_pile.append(CardData.from_dict(card_data))
+	var selected_data: Array = data.get("selected_major_arcanas", [])
+	for major_value in selected_data:
+		new_deck.selected_major_arcanas.append(int(major_value) as CardData.MajorArcana)
+	return new_deck

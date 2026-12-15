@@ -47,6 +47,10 @@ text = "Host Game"
 layout_mode = 2
 text = "Join Game"
 
+[node name="LocalTestButton" type="Button" parent="Menu"]
+layout_mode = 2
+text = "Local Test (Hot Seat)"
+
 [node name="AddressInput" type="LineEdit" parent="Menu"]
 layout_mode = 2
 text = "127.0.0.1"

@@ -263,3 +263,41 @@ func _finish_game(p_winner_id: int) -> void:
 	phase = Phase.GAME_OVER
 	winner_id = p_winner_id
 	game_over.emit(winner_id)
+
+
+func to_dict() -> Dictionary:
+	var players_data: Array = []
+	for player in players:
+		players_data.append(player.to_dict(true))
+	return {
+		"phase": phase,
+		"players": players_data,
+		"turn_order": turn_order,
+		"current_turn_index": current_turn_index,
+		"deck": deck.to_dict(),
+		"active_match_number": active_match_number,
+		"active_match_suit": active_match_suit,
+		"winner_id": winner_id,
+	}
+
+
+func apply_dict(data: Dictionary) -> void:
+	phase = int(data.get("phase", Phase.WAITING_FOR_PLAYERS)) as Phase
+	current_turn_index = int(data.get("current_turn_index", 0))
+	active_match_number = int(data.get("active_match_number", -2))
+	active_match_suit = int(data.get("active_match_suit", CardData.Suit.NONE)) as CardData.Suit
+	winner_id = int(data.get("winner_id", -1))
+
+	turn_order.clear()
+	var turn_data: Array = data.get("turn_order", [])
+	for id_value in turn_data:
+		turn_order.append(int(id_value))
+
+	players.clear()
+	var players_data: Array = data.get("players", [])
+	for player_data in players_data:
+		if player_data is Dictionary:
+			players.append(PlayerState.from_dict(player_data))
+
+	var deck_data: Dictionary = data.get("deck", {})
+	deck = Deck.from_dict(deck_data)
