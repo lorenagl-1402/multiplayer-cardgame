@@ -29,6 +29,11 @@ var pending_effect_source_id: int = -1
 var pending_effect_target_id: int = -1
 var winner_id: int = -1
 
+# Active match override (used when a Major Arcana effect sets suit/number, e.g. The Magician).
+# -2 means "use top card default". -1 means wild/blank.
+var active_match_number: int = -2
+var active_match_suit: CardData.Suit = CardData.Suit.NONE
+
 
 func reset() -> void:
 	phase = Phase.WAITING_FOR_PLAYERS
@@ -40,6 +45,8 @@ func reset() -> void:
 	pending_effect_source_id = -1
 	pending_effect_target_id = -1
 	winner_id = -1
+	active_match_number = -2
+	active_match_suit = CardData.Suit.NONE
 
 
 func add_player(peer_id: int, display_name: String) -> PlayerState:
@@ -138,7 +145,7 @@ func play_card(player_id: int, card_id: String) -> Dictionary:
 		return {"ok": false, "error": "Card not found in hand."}
 
 	var top_card := deck.get_top_discard()
-	if not card.can_play_on(top_card):
+	if not card.can_play_on(top_card, active_match_number, active_match_suit):
 		return {"ok": false, "error": "Card cannot be played on the current discard."}
 
 	if card.is_major_arcana() and not player.can_play_major_arcana():
@@ -146,6 +153,7 @@ func play_card(player_id: int, card_id: String) -> Dictionary:
 
 	player.remove_card_by_id(card_id)
 	deck.add_to_discard(card)
+	_update_active_match_after_play(card)
 
 	# TODO: If Major Arcana, enter AWAITING_COUNTER / RESOLVING_EFFECT flow.
 	# For now, resolve win check and advance turn.
@@ -209,6 +217,46 @@ func _setup_turn_order() -> void:
 		turn_order.append(player.peer_id)
 	# Host/player order can be randomized later; keep deterministic for now.
 	current_turn_index = 0
+
+
+func _update_active_match_after_play(card: CardData) -> void:
+	# Reset overrides; the top card's default match applies.
+	# The Magician effect will set a chosen suit/number when resolved.
+	active_match_number = -2
+	active_match_suit = CardData.Suit.NONE
+
+	if card == null:
+		return
+
+	# For Magician, default to its own match number (1) with no suit until effect resolves.
+	# Future: when resolving Magician, call set_active_match(chosen_number, chosen_suit).
+	if card.is_major_arcana() and card.major_arcana == CardData.MajorArcana.THE_MAGICIAN:
+		active_match_number = card.get_match_number()
+		active_match_suit = CardData.Suit.NONE
+
+
+func set_active_match(match_number: int, match_suit: CardData.Suit = CardData.Suit.NONE) -> void:
+	# Used by effects (e.g. The Magician) to define the required suit/number.
+	active_match_number = match_number
+	active_match_suit = match_suit
+
+
+func get_active_match_number() -> int:
+	var top := deck.get_top_discard()
+	if active_match_number != -2:
+		return active_match_number
+	if top == null:
+		return -2
+	return top.get_match_number()
+
+
+func get_active_match_suit() -> CardData.Suit:
+	var top := deck.get_top_discard()
+	if active_match_suit != CardData.Suit.NONE:
+		return active_match_suit
+	if top == null:
+		return CardData.Suit.NONE
+	return top.get_match_suit()
 
 
 func _finish_game(p_winner_id: int) -> void:

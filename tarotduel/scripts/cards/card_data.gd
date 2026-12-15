@@ -48,6 +48,36 @@ const MAJOR_ARCANA_NAMES: Dictionary = {
 	MajorArcana.NONE: "None",
 }
 
+# Traditional tarot number (for display/reference).
+const MAJOR_ARCANA_NUMBERS: Dictionary = {
+	MajorArcana.THE_FOOL: 0,
+	MajorArcana.THE_MAGICIAN: 1,
+	MajorArcana.THE_EMPRESS: 3,
+	MajorArcana.THE_LOVERS: 6,
+	MajorArcana.THE_HANGED_MAN: 12,
+	MajorArcana.DEATH: 13,
+	MajorArcana.TEMPERANCE: 14,
+	MajorArcana.THE_DEVIL: 15,
+	MajorArcana.JUDGEMENT: 20,
+	MajorArcana.NONE: -1,
+}
+
+# Match number used when a Major Arcana is on top of the discard pile.
+# -1 means wild/blank (matches any number).
+# From The Devil (XV) onward, counting restarts from 1.
+const MAJOR_ARCANA_MATCH_NUMBERS: Dictionary = {
+	MajorArcana.THE_FOOL: -1, # Wild/blank number
+	MajorArcana.THE_MAGICIAN: 1,
+	MajorArcana.THE_EMPRESS: 3,
+	MajorArcana.THE_LOVERS: 6,
+	MajorArcana.THE_HANGED_MAN: 12,
+	MajorArcana.DEATH: 13,
+	MajorArcana.TEMPERANCE: 14,
+	MajorArcana.THE_DEVIL: 1, # XV -> restarts at 1
+	MajorArcana.JUDGEMENT: 6, # XX -> restarts, maps to 6
+	MajorArcana.NONE: -1,
+}
+
 var id: String = ""
 var card_type: CardType = CardType.NUMBER
 var suit: Suit = Suit.NONE
@@ -85,16 +115,54 @@ func get_display_name() -> String:
 	return "%d of %s" % [value, SUIT_NAMES.get(suit, "Unknown Suit")]
 
 
-func can_play_on(top_card: CardData) -> bool:
+func get_major_arcana_number() -> int:
+	if not is_major_arcana():
+		return -1
+	return MAJOR_ARCANA_NUMBERS.get(major_arcana, -1)
+
+
+func get_match_number() -> int:
+	# For number cards, this is their value.
+	# For major arcanas, this is the mapped match number (-1 = wild).
+	if is_major_arcana():
+		return MAJOR_ARCANA_MATCH_NUMBERS.get(major_arcana, -1)
+	return value
+
+
+func has_wild_match_number() -> bool:
+	return get_match_number() == -1
+
+
+func get_match_suit() -> Suit:
+	# Major arcanas have no suit by default (Magician can set one via game state override).
+	return suit
+
+
+func can_play_on(top_card: CardData, active_match_number: int = -2, active_match_suit: Suit = Suit.NONE) -> bool:
 	if top_card == null:
 		return true
+
 	# Major Arcana can be played at any time.
 	if is_major_arcana():
 		return true
+
 	# Number cards must match suit or value.
-	if card_type == CardType.NUMBER and top_card.card_type == CardType.NUMBER:
+	if top_card.card_type == CardType.NUMBER:
 		return suit == top_card.suit or value == top_card.value
-	# A number card can be played on a major arcana only by matching? 
-	# By default we allow matching by suit/value when applicable; majors have no suit/value.
-	# TODO: Confirm rule for playing a number card on top of a major arcana.
-	return false
+
+	# Top card is a Major Arcana: match against the active match number/suit.
+	# active_match_number: -2 = use top card default, -1 = wild/blank (any number), >=0 = specific number.
+	# active_match_suit: NONE = no suit restriction (unless card has one).
+	var match_number := top_card.get_match_number() if active_match_number == -2 else active_match_number
+	var match_suit := top_card.get_match_suit() if active_match_suit == Suit.NONE else active_match_suit
+
+	if match_number == -1:
+		# Wild/blank number (The Fool): any number card can be played by number.
+		# Suit can still match if an override suit exists.
+		if match_suit == Suit.NONE:
+			return true
+		return suit == match_suit
+
+	var number_matches := value == match_number
+	var suit_matches := match_suit != Suit.NONE and suit == match_suit
+	return number_matches or suit_matches

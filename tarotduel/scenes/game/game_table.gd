@@ -35,6 +35,11 @@ func _refresh_ui() -> void:
 	var top_card := state.deck.get_top_discard()
 	if top_card != null:
 		top_card_label.text = "Top card: %s" % top_card.get_display_name()
+		var match_number := state.get_active_match_number()
+		var match_suit := state.get_active_match_suit()
+		var match_number_text := "Any" if match_number == -1 else str(match_number)
+		var match_suit_text := CardData.SUIT_NAMES.get(match_suit, "None")
+		top_card_label.text += "\nActive match: Number=%s | Suit=%s" % [match_number_text, match_suit_text]
 	else:
 		top_card_label.text = "Top card: (none)"
 
