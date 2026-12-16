@@ -10,10 +10,12 @@ extends Control
 @onready var major_arcana_container: HBoxContainer = $RevealOverlay/Center/Panel/MajorArcanaContainer
 @onready var continue_button: Button = $RevealOverlay/Center/Panel/ContinueButton
 
-const CARD_SIZE := Vector2(110, 170)
+const CARD_SIZE := Vector2(120, 180)
 
 var local_player_id: int = 1
 var _reveal_shown: bool = false
+var _card_tooltip: PanelContainer
+var _card_tooltip_label: Label
 
 
 func _ready() -> void:
@@ -23,6 +25,7 @@ func _ready() -> void:
 
 	GameManager.game_state.turn_changed.connect(_on_turn_changed)
 	GameManager.game_state.game_over.connect(_on_game_over)
+	_build_card_tooltip()
 
 	# For local testing: if the game hasn't started, start a local test game.
 	if GameManager.game_state.phase == GameState.Phase.WAITING_FOR_PLAYERS and not _is_networked():
@@ -43,6 +46,61 @@ func _get_local_player_id() -> int:
 	return GameManager.game_state.get_current_turn_player_id()
 
 
+func _build_card_tooltip() -> void:
+	_card_tooltip = PanelContainer.new()
+	_card_tooltip.visible = false
+	_card_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_tooltip.z_index = 100
+	_card_tooltip.custom_minimum_size = Vector2(240, 0)
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.08, 0.1, 0.96)
+	style.border_color = Color(0.9, 0.78, 0.45, 1.0)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(10)
+	_card_tooltip.add_theme_stylebox_override("panel", style)
+
+	_card_tooltip_label = Label.new()
+	_card_tooltip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_card_tooltip_label.custom_minimum_size = Vector2(220, 0)
+	_card_tooltip_label.add_theme_font_size_override("font_size", 14)
+	_card_tooltip_label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+	_card_tooltip.add_child(_card_tooltip_label)
+
+	add_child(_card_tooltip)
+
+
+func _show_card_tooltip(card: CardData, anchor: Control) -> void:
+	if card == null or not card.is_major_arcana() or _card_tooltip == null:
+		return
+	_card_tooltip_label.text = CardEffects.get_rule_text(card)
+	_card_tooltip.reset_size()
+	var tooltip_size := _card_tooltip.get_combined_minimum_size()
+	if tooltip_size.x < 240.0:
+		tooltip_size.x = 240.0
+	_card_tooltip.size = tooltip_size
+
+	var anchor_rect := anchor.get_global_rect()
+	var viewport_size := get_viewport_rect().size
+	var pos := Vector2(
+		anchor_rect.position.x + (anchor_rect.size.x - tooltip_size.x) * 0.5,
+		anchor_rect.position.y - tooltip_size.y - 10.0
+	)
+	pos.x = clampf(pos.x, 8.0, maxf(8.0, viewport_size.x - tooltip_size.x - 8.0))
+	if pos.y < 8.0:
+		pos.y = anchor_rect.position.y + anchor_rect.size.y + 10.0
+	pos.y = clampf(pos.y, 8.0, maxf(8.0, viewport_size.y - tooltip_size.y - 8.0))
+
+	_card_tooltip.global_position = pos
+	_card_tooltip.visible = true
+
+
+func _hide_card_tooltip() -> void:
+	if _card_tooltip != null:
+		_card_tooltip.visible = false
+
+
 func _refresh_ui() -> void:
 	var state := GameManager.game_state
 	local_player_id = _get_local_player_id()
@@ -59,7 +117,7 @@ func _refresh_ui() -> void:
 		var match_number := state.get_active_match_number()
 		var match_suit := state.get_active_match_suit()
 		var match_number_text := "Any" if match_number == -1 else str(match_number)
-		var match_suit_text := CardData.SUIT_NAMES.get(match_suit, "None")
+		var match_suit_text: String = str(CardData.SUIT_NAMES.get(match_suit, "None"))
 		top_card_label.text += "\nActive match: Number=%s | Suit=%s" % [match_number_text, match_suit_text]
 	else:
 		top_card_label.text = "Top card: (none)"
@@ -104,6 +162,7 @@ func _update_opponent_info(state: GameState) -> void:
 
 
 func _rebuild_major_arcana_display(state: GameState) -> void:
+	_hide_card_tooltip()
 	for child in major_arcana_container.get_children():
 		child.queue_free()
 
@@ -118,6 +177,7 @@ func _rebuild_major_arcana_display(state: GameState) -> void:
 
 
 func _rebuild_hand(player: PlayerState, is_my_turn: bool) -> void:
+	_hide_card_tooltip()
 	for child in hand_container.get_children():
 		child.queue_free()
 
@@ -170,8 +230,6 @@ func _create_card_visual(card: CardData, clickable: bool, card_id: String) -> Co
 	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	button.ignore_texture_size = true
-	button.tooltip_text = card.get_display_name()
-	button.disabled = not clickable and card_id != ""
 
 	var texture_path := _resolve_card_texture_path(card)
 	if texture_path != "":
@@ -182,23 +240,20 @@ func _create_card_visual(card: CardData, clickable: bool, card_id: String) -> Co
 			if image != null and not image.is_empty():
 				button.texture_normal = ImageTexture.create_from_image(image)
 
-	var label := Label.new()
-	label.text = card.get_display_name()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", 11)
-	if button.texture_normal != null:
-		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
-		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
-		label.add_theme_constant_override("outline_size", 3)
-	button.add_child(label)
+	if card.is_major_arcana():
+		button.mouse_entered.connect(func() -> void:
+			button.self_modulate = Color(0.72, 0.72, 0.72, 1.0)
+			_show_card_tooltip(card, button)
+		)
+		button.mouse_exited.connect(func() -> void:
+			button.self_modulate = Color(1, 1, 1, 1)
+			_hide_card_tooltip()
+		)
 
 	if clickable and card_id != "":
 		button.pressed.connect(_on_card_pressed.bind(card_id))
+	else:
+		button.mouse_default_cursor_shape = Control.CURSOR_ARROW
 
 	wrapper.add_child(button)
 	return wrapper

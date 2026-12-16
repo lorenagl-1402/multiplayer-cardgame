@@ -40,7 +40,7 @@ const EFFECT_RULES: Dictionary = {
 	EffectType.EMPRESS: "Draw 3 cards and discard up to 2 cards from your hand immediately.",
 	EffectType.LOVERS: "Both players reveal one randomly selected card from their hands. The player with the lower number draws 3 cards. In case of a tie, both players draw 2 cards.",
 	EffectType.HANGED_MAN: "The opponent draws 2 cards and loses their next turn.",
-	EffectType.DEATH: "The opponent discards 3 cards chosen by the player that used this card and draws 3 new ones. If they have fewer than 3 cards, they discard all of them and draw the same number of cards.",
+	EffectType.DEATH: "The opponent discards 3 cards chosen by the player who used this card and draws 3 new ones. If they have fewer than 3 cards, they discard all of them and draw the same number of cards.",
 	EffectType.TEMPERANCE: "Cancels the effect of any Major Arcana card played against you.",
 	EffectType.DEVIL: "The opponent draws 2 cards and cannot use Major Arcana cards during their next two turns.",
 	EffectType.JUDGEMENT: "The opponent reveals 2-5 randomly selected cards. You choose one card for them to discard. They then draw 2 cards.",
